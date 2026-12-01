@@ -11,21 +11,21 @@
         {% endblock %} - {{ site_settings.site_name }}
     </title>
     <meta name="description"
-        content="{% block meta_description %}{{ post.excerpt|default:'Stream and download the latest Nollywood, Hollywood, and Bollywood movies and TV shows on Hypeblog9jaTV. Get movie reviews, trailers, and more.' }}{% endblock %}">
+        content="{% block meta_description %}{{ post.excerpt|default:'Stream and download the latest Nollywood, Hollywood, and Bollywood movies and TV shows on 247movies.ng. Get movie reviews, trailers, and more.' }}{% endblock %}">
     <meta name="google-site-verification" content="SGtVRzP2pdXse4JOPMBc0B6cBd-NvaDH5bFQwdI0jQU" />
 
     {# Open Graph Tags (for Facebook, WhatsApp, LinkedIn) #}
     <meta property="og:locale" content="en_US" />
-    <meta property="og:site_name" content="Hypeblog9jaTV" />
+    <meta property="og:site_name" content="247movies.ng" />
     <meta property="og:title"
-        content="{% block og_title %}{{ post.get_page_title|default:'Watch Latest Movies & TV Shows' }}{% endblock %} - Hypeblog9jaTV">
+        content="{% block og_title %}{{ post.get_page_title|default:'Watch Latest Movies & TV Shows' }}{% endblock %} - 247movies.ng">
 
     {# Use the pre-calculated absolute URL from the view #}
     <meta property="og:url" content="{{ post_absolute_url }}">
 
     <meta property="og:type" content="article">
     <meta property="og:description"
-        content="{% block og_description %}{{ post.excerpt|default:'Stream and download the latest Nollywood, Hollywood, and Bollywood movies and TV Shows on Hypeblog9jaTV.' }}{% endblock %}">
+        content="{% block og_description %}{{ post.excerpt|default:'Stream and download the latest Nollywood, Hollywood, and Bollywood movies and TV Shows on 247movies.ng.' }}{% endblock %}">
 
     {# Use the pre-calculated absolute URL for thumbnail #}
     <meta property="og:image" content="{{ thumbnail_absolute_url }}">
@@ -50,17 +50,17 @@
     {# Twitter Card Tags #}
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title"
-        content="{% block twitter_title %}{{ post.get_page_title|default:'Watch Latest Movies & TV Shows' }}{% endblock %} - Hypeblog9jaTV">
+        content="{% block twitter_title %}{{ post.get_page_title|default:'Watch Latest Movies & TV Shows' }}{% endblock %} - 247movies.ng">
     {# Use the pre-calculated absolute URL #}
     <meta name="twitter:url" content="{{ post_absolute_url }}">
     <meta name="twitter:description"
-        content="{% block twitter_description %}{{ post.excerpt|default:'Stream and download the latest Nollywood, Hollywood, and Bollywood movies and TV Shows on Hypeblog9jaTV.' }}{% endblock %}">
+        content="{% block twitter_description %}{{ post.excerpt|default:'Stream and download the latest Nollywood, Hollywood, and Bollywood movies and TV Shows on 247movies.ng.' }}{% endblock %}">
 
     {# Use the pre-calculated absolute URL for thumbnail #}
     <meta name="twitter:image" content="{{ thumbnail_absolute_url }}">
 
-    <meta name="twitter:site" content="@Hypeblog9jaTV">
-    <meta name="twitter:creator" content="@Hypeblog9jaTV">
+    <meta name="twitter:site" content="@247movies.ng">
+    <meta name="twitter:creator" content="@247movies.ng">
 
     {% if page_obj.has_previous %}
     <link rel="prev" href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query }}{% endif %}">
