@@ -242,7 +242,7 @@
 
         <div class="comment-form">
             <h5 class="form-title">✨ Leave a Comment</h5>
-            <form method="post" action="{% url 'post_detail' category=post.category.slug slug=post.slug %}">
+            <form method="post" action="{% url 'post_detail' slug=post.slug %}">
                 {% csrf_token %}
                 <div class="form-group">
                     <input type="text" name="name" class="form-control"

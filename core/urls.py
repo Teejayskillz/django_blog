@@ -1,6 +1,10 @@
 from django.urls import path
 from django.views.generic.base import RedirectView
-from .views import home, CategoryView, PostDetailView, search, download_quality, download_subtitle, TagDetailView, PageView, MediaListView, MediaDetailView
+from .views import (
+    home, CategoryView, PostDetailView, search, download_quality,
+    download_subtitle, TagDetailView, PageView, MediaListView,
+    MediaDetailView, post_or_page_detail, legacy_post_redirect
+)
 
 urlpatterns = [
     path('', home, name='home'),
@@ -19,12 +23,13 @@ urlpatterns = [
         query_string=True
     )),
 
-    # CORRECTED: Use <str:slug> for pages too
-    path('<str:slug>/', PageView, name='page_view'),
-
-    #This pattern is good, but let's make the post slug flexible too
-    path('<str:slug>/', PostDetailView.as_view(), name='post_detail'),
-
     path('media/', MediaListView.as_view(), name='media_list'),
     path('media/<int:pk>/', MediaDetailView.as_view(), name='media_detail'),
+
+    # Root-level post and page URLs: /<slug>/
+    path('<str:slug>/', post_or_page_detail, name='post_detail'),
+    path('<str:slug>/', PageView, name='page_view'),
+
+    # Permanent redirect for legacy /<category>/<slug>/ post URLs
+    path('<str:category>/<str:slug>/', legacy_post_redirect, name='legacy_post_redirect'),
 ]

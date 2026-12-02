@@ -17,7 +17,7 @@
     </div>
     <div class="latest-updates-grid">
         {% for post in section.posts %}
-        <a href="{% url 'post_detail' category=post.category.slug slug=post.slug %}" class="post-card">
+        <a href="{% url 'post_detail' slug=post.slug %}" class="post-card">
             {% if post.thumbnail %}
             <div class="post-card-img-container">
                 <img src="{{ post.thumbnail.url }}" alt="{{ post.title }}" loading="lazy">
@@ -61,7 +61,7 @@
     {% if page_obj.object_list %}
     <div class="latest-updates-grid">
         {% for post in page_obj %}
-        <a href="{% url 'post_detail' category=post.category.slug slug=post.slug %}" class="post-card">
+        <a href="{% url 'post_detail' slug=post.slug %}" class="post-card">
             {% if post.thumbnail %}
             <div class="post-card-img-container">
                 <img src="{{ post.thumbnail.url }}" alt="{{ post.title }}" loading="lazy">

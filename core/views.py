@@ -113,22 +113,7 @@ class PostDetailView(DetailView):
     context_object_name = 'post'
     
     def get_object(self, queryset=None):
-        """
-        Handles both URL patterns:
-        1. WordPress-style: /category-slug/post-slug/
-        2. Legacy: /posts/post-slug/
-        """
-        if 'category' in self.kwargs:  # WordPress-style URL
-            post = get_object_or_404(Post, slug=self.kwargs['slug'])
-            
-            # SEO: Redirect if category doesn't match (301 permanent)
-            if post.category.slug != self.kwargs['category']:
-                return redirect('post_detail', # Use the name of your URL pattern for the post detail
-                              category=post.category.slug,
-                              slug=post.slug,
-                              permanent=True)
-            return post
-        return get_object_or_404(Post, slug=self.kwargs['slug'])  # Legacy URL
+        return get_object_or_404(Post, slug=self.kwargs['slug'])
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -136,7 +121,7 @@ class PostDetailView(DetailView):
 
         # --- START: ADDED OG/Twitter Absolute URL Logic ---
         # Calculate absolute URL for the post
-        # post.get_absolute_url() returns a relative URL, e.g., /hollywood-movie/tornado-2025/
+        # post.get_absolute_url() returns a relative URL, e.g., /tornado-2025/
         post_absolute_url = self.request.build_absolute_uri(post.get_absolute_url())
         context['post_absolute_url'] = post_absolute_url
 
@@ -189,11 +174,7 @@ class PostDetailView(DetailView):
             comment.post = self.object
             comment.save()
             
-            # Redirect back to the same URL pattern
-            if 'category' in self.kwargs:
-                return redirect('post_detail',
-                              category=self.object.category.slug,
-                              slug=self.object.slug)
+            # Redirect back to the post URL
             return redirect('post_detail', slug=self.object.slug)
         
         # Invalid form - re-render with errors
@@ -297,7 +278,24 @@ def PageView(request, slug):
     context = {
         'page': page
     }
-    return render(request, 'core/page.html', context)   
+    return render(request, 'core/page.html', context)
+
+
+def post_or_page_detail(request, slug):
+    """Serve posts at /<slug>/ while preserving published pages at /<slug>/."""
+    if Post.objects.filter(slug=slug).exists():
+        return PostDetailView.as_view()(request, slug=slug)
+    return PageView(request, slug=slug)
+
+
+def legacy_post_redirect(request, category, slug):
+    """Permanently redirect legacy /<category>/<slug>/ post URLs to /<slug>/."""
+    post = get_object_or_404(Post, slug=slug)
+    target_url = reverse('post_detail', kwargs={'slug': post.slug})
+    query_string = request.META.get('QUERY_STRING')
+    if query_string:
+        target_url = f"{target_url}?{query_string}"
+    return redirect(target_url, permanent=True)
 
 class MediaListView(ListView):
     model = Media

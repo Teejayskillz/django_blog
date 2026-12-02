@@ -122,13 +122,7 @@ class Post(models.Model):
 
 
     def get_absolute_url(self):
-        # This assumes your post detail URL pattern is named 'post_detail'
-        # and expects 'category' and 'slug' kwargs.
-        # Ensure your urls.py matches this.
-        return reverse('post_detail', kwargs={
-            'category': self.category.slug,
-            'slug': self.slug
-        })
+        return reverse('post_detail', kwargs={'slug': self.slug})
 
     def __str__(self):
         return self.title

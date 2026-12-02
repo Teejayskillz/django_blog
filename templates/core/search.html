@@ -47,7 +47,7 @@
                 {% if results %}
                 <div class="latest-updates-grid">
                     {% for post in results %}
-                    <a href="{% url 'post_detail' category=post.category.slug slug=post.slug %}" class="post-card">
+                    <a href="{% url 'post_detail' slug=post.slug %}" class="post-card">
                         <div class="post-card-img-container">
                             {% if post.thumbnail %}
                                 <img src="{{ post.thumbnail.url }}" alt="{{ post.title }}" loading="lazy">
