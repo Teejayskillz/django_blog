@@ -180,6 +180,7 @@ TEMPLATES = [
                 'core.context_processors.trending_posts_processor',
                 'ads.context_processors.ads_context',
                 'core.context_processors.site_settings', 
+                'core.context_processors.seo_context',
             ],
         },
     },
@@ -270,6 +271,22 @@ TELEGRAM_CHANNEL_IDS = TELEGRAM_CHANNEL_IDS = [
 
 # Django Sites Framework
 SITE_ID = 1
+
+# Independent production SEO identity for this installation. Override these
+# values in its own deployment environment when the public branding changes.
+SITE_URL = os.getenv('SITE_URL', 'https://247movies.ng').rstrip('/')
+SEO_SITE_NAME = os.getenv('SEO_SITE_NAME', '247movies.ng')
+SEO_TITLE_TEMPLATE = os.getenv('SEO_TITLE_TEMPLATE', '{title} | {site_name}')
+SEO_DEFAULT_DESCRIPTION = os.getenv(
+    'SEO_DEFAULT_DESCRIPTION',
+    'Discover the latest Nollywood, Hollywood and Bollywood movies, TV shows, reviews and entertainment updates.',
+)
+SEO_LOGO_URL = os.getenv('SEO_LOGO_URL', '/static/images/apple-touch-icon.png')
+SEO_SOCIAL_IMAGE_URL = os.getenv('SEO_SOCIAL_IMAGE_URL', '/static/images/default_poster.jpg')
+SEO_NOINDEX = os.getenv('SEO_NOINDEX', 'true' if DEBUG else 'false').strip().lower() in (
+    '1', 'true', 'yes', 'on',
+)
+SEO_MIN_ARCHIVE_POSTS = int(os.getenv('SEO_MIN_ARCHIVE_POSTS', '3'))
 
 # =============================================================================
 # BOT PROTECTION FIREWALL (botwall)

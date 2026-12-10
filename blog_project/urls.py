@@ -6,7 +6,7 @@ from django.conf.urls.static import static
 from django.views.static import serve
 from django.http import HttpResponse
 
-from core.sitemaps import PostSitemap, CategorySitemap, TagSitemap, StaticViewSitemap
+from core.sitemaps import PostSitemap, CategorySitemap, TagSitemap, PageSitemap, StaticViewSitemap
 
 from django.contrib.sitemaps.views import sitemap as sitemap_view, index as sitemap_index_view
 
@@ -16,6 +16,7 @@ sitemaps = {
     'blog': PostSitemap, 
     'categories': CategorySitemap,
     'tags': TagSitemap,
+    'pages': PageSitemap,
     'static': StaticViewSitemap,
 }
 

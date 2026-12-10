@@ -1,19 +1,36 @@
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.generic import ListView, DetailView
-from .models import Post, Category, Comment, HomepageSection, DownloadQuality, Subtitle, Media, Page
+from .models import (
+    Post, PostSlugRedirect, PageSlugRedirect, Category, Comment,
+    HomepageSection, DownloadQuality, Subtitle, Media, Page,
+)
 from .forms import CommentForm
+from .seo import (
+    absolute_url,
+    build_article_json_ld,
+    build_breadcrumb_json_ld,
+    content_description,
+    default_social_image,
+    format_title,
+    json_ld_text,
+    post_description,
+    post_title,
+)
 from django.db.models import Q
 from django.core.paginator import Paginator
-from django.http import HttpResponseRedirect
+from django.http import Http404, HttpResponseRedirect, JsonResponse
+from django.contrib.admin.views.decorators import staff_member_required
 from taggit.models import Tag 
-from .sitemaps import PostSitemap, CategorySitemap, TagSitemap, StaticViewSitemap
-from django.contrib.sitemaps.views import sitemap as sitemap_view, index as sitemap_index_view
+from .sitemaps import PostSitemap, CategorySitemap, TagSitemap, PageSitemap, StaticViewSitemap
+from django.contrib.sitemaps.views import sitemap as sitemap_view
 from django.http import HttpResponse
 from django.urls import reverse
 from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 from django.db.models import Q
 from django.conf import settings
+from django.template.response import TemplateResponse
 from django.views.static import serve
+from urllib.parse import urlparse
 
 def home(request):
     # Get all active homepage sections
@@ -95,14 +112,28 @@ class CategoryView(ListView):
         
         # Get category with one query and add to context
         context['category'] = get_object_or_404(
-            Category.objects.only('name', 'slug'),
+            Category.objects.only('name', 'slug', 'description', 'seo_title', 'seo_description', 'noindex'),
             slug=category_slug
         )
         
-        # Add additional context you might need
-        context['page_title'] = f"Posts in {context['category'].name}"
-        context['meta_description'] = f"Browse all posts in {context['category'].name} category"
-        
+        category = context['category']
+        title = category.seo_title or f'{category.name} Movies and TV Shows'
+        description = category.seo_description or category.description or f'Browse the latest {category.name} movies and TV shows.'
+        count = context['page_obj'].paginator.count
+        noindex = category.noindex or count < settings.SEO_MIN_ARCHIVE_POSTS
+        context.update({
+            'seo_page_title': format_title(title),
+            'seo_meta_description': content_description(category, description),
+            'seo_social_title': title,
+            'seo_social_description': content_description(category, description),
+            'seo_robots': 'noindex, follow' if (
+                getattr(settings, 'SEO_NOINDEX', False) or noindex
+            ) else 'index, follow',
+            'breadcrumbs': [('Home', '/'), (category.name, None)],
+            'breadcrumb_json_ld': json_ld_text(build_breadcrumb_json_ld([
+                ('Home', '/'), (category.name, None)
+            ])),
+        })
         return context
 
 
@@ -113,7 +144,7 @@ class PostDetailView(DetailView):
     context_object_name = 'post'
     
     def get_object(self, queryset=None):
-        return get_object_or_404(Post, slug=self.kwargs['slug'])
+        return get_object_or_404(Post, slug=self.kwargs['slug'], is_published=True)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -122,20 +153,44 @@ class PostDetailView(DetailView):
         # --- START: ADDED OG/Twitter Absolute URL Logic ---
         # Calculate absolute URL for the post
         # post.get_absolute_url() returns a relative URL, e.g., /tornado-2025/
-        post_absolute_url = self.request.build_absolute_uri(post.get_absolute_url())
+        post_absolute_url = absolute_url(post.canonical_url or post.get_absolute_url())
         context['post_absolute_url'] = post_absolute_url
 
         # Calculate absolute URL for the thumbnail
         if post.thumbnail:
             # post.thumbnail.url returns a relative URL, e.g., /media/thumbnails/my_image.jpg
-            thumbnail_absolute_url = self.request.build_absolute_uri(post.thumbnail.url)
+            thumbnail_absolute_url = absolute_url(post.thumbnail.url)
             context['thumbnail_absolute_url'] = thumbnail_absolute_url
         else:
             # Construct the absolute URL for the default static image
             # Assumes your STATIC_URL leads to a publicly accessible directory
-            default_image_relative_url = settings.STATIC_URL + 'images/default_poster.jpg'
-            context['thumbnail_absolute_url'] = self.request.build_absolute_uri(default_image_relative_url)
+            context['thumbnail_absolute_url'] = default_social_image()
         # --- END: ADDED OG/Twitter Absolute URL Logic ---
+
+        canonical = post_absolute_url
+        image_url = absolute_url(post.social_image) if post.social_image else context['thumbnail_absolute_url']
+        description = post_description(post)
+        breadcrumbs = [('Home', '/')]
+        if post.category:
+            breadcrumbs.append((post.category.name, post.category.get_absolute_url()))
+        breadcrumbs.append((post.title, None))
+        context.update({
+            'canonical_url': canonical,
+            'thumbnail_absolute_url': image_url,
+            'seo_page_title': format_title(post_title(post)),
+            'seo_meta_description': description,
+            'seo_social_title': post.social_title or post_title(post),
+            'seo_social_description': post.social_description or description,
+            'seo_social_image': image_url,
+            'breadcrumbs': breadcrumbs,
+            'seo_robots': (
+                'noindex' if getattr(settings, 'SEO_NOINDEX', False) or post.noindex else 'index'
+            ) + (
+                ', nofollow' if getattr(settings, 'SEO_NOINDEX', False) or post.nofollow else ', follow'
+            ),
+            'post_json_ld': json_ld_text(build_article_json_ld(post, canonical, image_url, description)),
+            'breadcrumb_json_ld': json_ld_text(build_breadcrumb_json_ld(breadcrumbs)),
+        })
 
 
         # Download-related context
@@ -238,6 +293,28 @@ def search(request):  # Renamed to 'search' to match your original function name
     }
     
     return render(request, 'core/search.html', context) # Kept your original template name 'core/search.html'
+
+
+@staff_member_required
+def seo_duplicate_check(request):
+    title = (request.GET.get('seo_title') or '').strip()
+    description = (request.GET.get('seo_description') or '').strip()
+    post_id = request.GET.get('post_id')
+    queryset = Post.objects.filter(is_published=True)
+    if post_id and post_id.isdigit():
+        queryset = queryset.exclude(pk=int(post_id))
+    duplicate_title = bool(title) and queryset.filter(
+        Q(seo_title__iexact=title) | (
+            Q(seo_title__in=['', None]) & Q(title__iexact=title)
+        )
+    ).exists()
+    duplicate_description = bool(description) and queryset.filter(
+        seo_description__iexact=description
+    ).exists()
+    return JsonResponse({
+        'duplicate_title': duplicate_title,
+        'duplicate_description': duplicate_description,
+    })
 def download_quality(request, pk):
     quality = get_object_or_404(DownloadQuality, pk=pk)
     quality.download_count += 1
@@ -265,18 +342,65 @@ class TagDetailView(ListView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        
-       
-        context['tag'] = Tag.objects.get(slug=self.kwargs['slug']) # This is line 179
+        tag = get_object_or_404(Tag, slug=self.kwargs['slug'])
+        context['tag'] = tag
+        count = context['page_obj'].paginator.count
+        title = f'Posts tagged {tag.name}'
+        description = f'Explore the latest movies and entertainment updates tagged {tag.name}.'
+        context.update({
+            'seo_page_title': format_title(title),
+            'seo_meta_description': content_description(tag, description),
+            'seo_social_title': title,
+            'seo_social_description': content_description(tag, description),
+            'seo_robots': 'noindex, follow' if (
+                getattr(settings, 'SEO_NOINDEX', False) or count < settings.SEO_MIN_ARCHIVE_POSTS
+            ) else 'index, follow',
+            'breadcrumbs': [('Home', '/'), (f'Tag: {tag.name}', None)],
+            'breadcrumb_json_ld': json_ld_text(build_breadcrumb_json_ld([
+                ('Home', '/'), (f'Tag: {tag.name}', None)
+            ])),
+        })
         return context
     
 def robots_txt(request):
     return render(request, 'robots.txt', content_type='text/plain')
 
 def PageView(request, slug):
-    page = get_object_or_404(Page, slug=slug, is_published=True)
+    page = Page.objects.filter(slug=slug, is_published=True).first()
+    if page is None:
+        redirect_row = PageSlugRedirect.objects.select_related('page').filter(
+            old_slug=slug, page__is_published=True
+        ).first()
+        if redirect_row:
+            return redirect(redirect_row.page.get_absolute_url(), permanent=True)
+        raise Http404
+    canonical = absolute_url(page.canonical_url or page.get_absolute_url())
+    description = content_description(page, page.seo_description)
+    page_json_ld = {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        '@id': canonical,
+        'url': canonical,
+        'name': page.seo_title or page.title,
+        'description': description,
+        'datePublished': page.published_date.isoformat() if page.published_date else None,
+        'dateModified': page.updated_at.isoformat() if page.updated_at else None,
+    }
     context = {
-        'page': page
+        'page': page,
+        'canonical_url': canonical,
+        'seo_page_title': format_title(page.seo_title or page.title),
+        'seo_meta_description': description,
+        'seo_social_title': page.seo_title or page.title,
+        'seo_social_description': description,
+        'breadcrumbs': [('Home', '/'), (page.title, None)],
+        'seo_robots': (
+            'noindex' if getattr(settings, 'SEO_NOINDEX', False) or page.noindex else 'index'
+        ) + (
+            ', nofollow' if getattr(settings, 'SEO_NOINDEX', False) or page.nofollow else ', follow'
+        ),
+        'page_json_ld': json_ld_text(page_json_ld),
+        'breadcrumb_json_ld': json_ld_text(build_breadcrumb_json_ld([('Home', '/'), (page.title, None)])),
     }
     return render(request, 'core/page.html', context)
 
@@ -285,12 +409,29 @@ def post_or_page_detail(request, slug):
     """Serve posts at /<slug>/ while preserving published pages at /<slug>/."""
     if Post.objects.filter(slug=slug).exists():
         return PostDetailView.as_view()(request, slug=slug)
+    old_url = PostSlugRedirect.objects.select_related('post').filter(
+        old_slug=slug, post__is_published=True
+    ).first()
+    if old_url:
+        return redirect(old_url.post.get_absolute_url(), permanent=True)
+    old_page_url = PageSlugRedirect.objects.select_related('page').filter(
+        old_slug=slug, page__is_published=True
+    ).first()
+    if old_page_url:
+        return redirect(old_page_url.page.get_absolute_url(), permanent=True)
     return PageView(request, slug=slug)
 
 
 def legacy_post_redirect(request, category, slug):
     """Permanently redirect legacy /<category>/<slug>/ post URLs to /<slug>/."""
-    post = get_object_or_404(Post, slug=slug)
+    post = Post.objects.filter(slug=slug).first()
+    if not post:
+        redirect_row = PostSlugRedirect.objects.select_related('post').filter(
+            old_slug=slug, post__is_published=True
+        ).first()
+        if not redirect_row:
+            raise Http404
+        post = redirect_row.post
     target_url = reverse('post_detail', kwargs={'slug': post.slug})
     query_string = request.META.get('QUERY_STRING')
     if query_string:
@@ -316,10 +457,34 @@ def styled_sitemap(request):
         'blog': PostSitemap,
         'categories': CategorySitemap,
         'tags': TagSitemap,
+        'pages': PageSitemap,
         'static': StaticViewSitemap,
     }
     
-    response = sitemap_index_view(request, sitemaps=sitemaps)
+    canonical_domain = urlparse(getattr(settings, 'SITE_URL', '')).netloc
+    sitemap_items = []
+    for section, sitemap_class in sitemaps.items():
+        sitemap = sitemap_class()
+        protocol = sitemap.protocol or request.scheme
+        location = '%s://%s%s' % (
+            protocol,
+            canonical_domain,
+            reverse('django.contrib.sitemaps.views.sitemap', kwargs={'section': section}),
+        )
+        lastmod = sitemap.get_latest_lastmod()
+        sitemap_items.append({'location': location, 'lastmod': lastmod})
+        for page_number in range(2, sitemap.paginator.num_pages + 1):
+            sitemap_items.append({
+                'location': '%s?p=%s' % (location, page_number),
+                'lastmod': lastmod,
+            })
+
+    response = TemplateResponse(
+        request,
+        'sitemap_index.xml',
+        {'sitemaps': sitemap_items},
+        content_type='application/xml',
+    )
     response.render() 
     
     xml_content = response.content.decode('utf-8')

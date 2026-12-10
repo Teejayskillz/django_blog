@@ -1,15 +1,7 @@
 {% extends 'core/base.html' %} {# Make sure this path is correct for your base template #}
 
-{% block title %}Posts Tagged: "{{ tag.name }}"{% endblock %}
-
-{% block meta_description %}
-    {% if is_paginated and page_obj.number > 1 %}
-    <meta name="description" content="Page {{ page_obj.number }} of posts tagged with '{{ tag.name }}'. Explore our full collection of movies on this tag.">
-    {% else %}
-    <meta name="description" content="Browse all posts and articles on our site tagged with '{{ tag.name }}'. Discover the latest movies and insights related to this tag.">
-    {% endif %}
-{% endblock %}
-
+{% block title %}{{ seo_page_title }}{% endblock %}
+{% block extra_head %}{% if breadcrumb_json_ld %}<script type="application/ld+json">{{ breadcrumb_json_ld|safe }}</script>{% endif %}{% endblock %}
 
 {% block content %}
 <div class="container my-4"> {# Use a container for better layout #}
@@ -17,7 +9,7 @@
         <div class="col-lg-10 col-md-12"> {# Adjust column sizes as per your base.html layout #}
             <div class="section">
                 <div class="category-header">
-                    <h2>Posts Tagged: "{{ tag.name }}"</h2>
+                    <h1>Posts Tagged: "{{ tag.name }}"</h1>
                 </div>
 
                 {% if posts %}
@@ -30,7 +22,7 @@
                         </div>
                         {% else %}
                         <div class="post-card-img-container">
-                            <img src="/static/images/default_thumbnail.jpg" alt="No Image" loading="lazy">
+                            <img src="/static/images/default_poster.jpg" alt="" loading="lazy">
                         </div>
                         {% endif %}
                         <div class="post-card-content">

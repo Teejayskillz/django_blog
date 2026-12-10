@@ -1,12 +1,23 @@
 {% extends 'core/base.html' %}
 {% load static %} {# Make sure this is loaded for static files #}
+{% load seo_tags %}
 
-{% block title %}
-    {{ post.get_page_title }}
+{% block title %}{{ seo_page_title }}{% endblock %}
+
+{% block extra_head %}
+{% if post_json_ld %}<script type="application/ld+json">{{ post_json_ld|safe }}</script>{% endif %}
+{% if breadcrumb_json_ld %}<script type="application/ld+json">{{ breadcrumb_json_ld|safe }}</script>{% endif %}
 {% endblock %}
 
 {% block content %}
 <article class="post-detail">
+    <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{% url 'home' %}">Home</a></li>
+            {% if post.category %}<li class="breadcrumb-item"><a href="{{ post.category.get_absolute_url }}">{{ post.category.name }}</a></li>{% endif %}
+            <li class="breadcrumb-item active" aria-current="page">{{ post.title }}</li>
+        </ol>
+    </nav>
 
     <header class="post-header my-4">
         <div class="d-flex justify-content-between align-items-center">
@@ -31,13 +42,13 @@
        style="text-decoration: none; display: block;">
         {% if post.thumbnail %}
             <img src="{{ post.thumbnail.url }}"
-                 alt="{{ post.title }}"
+                 alt="{{ post.featured_image_alt|default:post.title }}"
                  class="img-fluid w-100 rounded"
                  style="max-height: 500px; object-fit: cover;"
-                 loading="lazy">
+                 loading="eager" fetchpriority="high" decoding="async">
         {% else %}
-            <img src="{% static 'images/default_thumbnail.jpg' %}"
-                 alt="No Image"
+            <img src="{% static 'images/default_poster.jpg' %}"
+                 alt=""
                  class="img-fluid w-100 rounded"
                  style="max-height: 500px; object-fit: cover;"
                  loading="lazy">
@@ -49,7 +60,7 @@
     </div>
 
     <div class="post-content mb-5">
-        {{ post.content|safe }}
+        {{ post.content|lazy_load_images|safe }}
 
         {% if post.is_external %}
   
@@ -149,9 +160,9 @@
                          style="height: 200px; object-fit: cover;"
                          loading="lazy">
                     {% else %}
-                    <img src="{% static 'images/default_thumbnail.jpg' %}"
+                    <img src="{% static 'images/default_poster.jpg' %}"
                          class="card-img-top"
-                         alt="No Image"
+                         alt=""
                          style="height: 200px; object-fit: cover;"
                          loading="lazy">
                     {% endif %}

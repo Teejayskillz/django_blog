@@ -6,6 +6,7 @@ from django import forms
 from django.urls import path
 from django.shortcuts import render, redirect
 from django.contrib import messages
+from django.conf import settings
 import os
 from core.utils import fetch_feeds
 from django_ckeditor_5.widgets import CKEditor5Widget
@@ -32,6 +33,18 @@ class PostAdminForm(forms.ModelForm):
     class Meta:
         model = Post
         fields = '__all__'
+
+    class Media:
+        js = ('core/js/seo-editor.js',)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['slug'].widget.attrs.update({
+            'data-seo-site-root': settings.SITE_URL,
+            'data-seo-site-name': settings.SEO_SITE_NAME,
+            'data-seo-url-pattern': '/{slug}/',
+            'data-seo-post-id': self.instance.pk or '',
+        })
         
 class QualityInline(admin.TabularInline):
     model = DownloadQuality
@@ -90,6 +103,19 @@ class PostAdmin(admin.ModelAdmin):
                 'tags',
                 'is_published'
             )
+        }),
+        ('SEO and social preview', {
+            'fields': (
+                'seo_focus_keyphrase',
+                'seo_description',
+                'canonical_url',
+                'social_title',
+                'social_description',
+                'social_image',
+                'featured_image_alt',
+                'noindex',
+                'nofollow',
+            ),
         }),
         ('Download Settings', {
             'fields': (
@@ -222,7 +248,10 @@ class PageAdmin(admin.ModelAdmin):
     list_filter = ('is_published',)
     fieldsets = (
         (None, {
-            'fields': ('title', 'slug', 'content', 'is_published')
+            'fields': (
+                'title', 'slug', 'content', 'seo_title', 'seo_description',
+                'canonical_url', 'noindex', 'nofollow', 'is_published',
+            )
         }),
     )
     

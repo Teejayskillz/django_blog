@@ -3,7 +3,9 @@ from .models import Post, Category , SiteSettings # Import SiteSettings
 from taggit.models import Tag, TaggedItem # Import TaggedItem
 from django.db.models import Count, Q # Ensure Q is imported for filtering
 from django.utils import timezone
+from django.conf import settings
 from datetime import timedelta
+from .seo import absolute_url, build_site_json_ld, default_social_image, format_title, json_ld_text
 
 def global_sidebar_context(request):
     """
@@ -83,4 +85,44 @@ def site_settings(request):
         settings = SiteSettings()
     return {
         'site_settings': settings
+    }
+
+
+def seo_context(request):
+    """Provide one canonical and one intentional index directive per response."""
+    match = getattr(request, 'resolver_match', None)
+    name = getattr(match, 'url_name', '')
+    path = request.path
+    page_number = (request.GET.get('page') or '').strip()
+    if name in {'home', 'category', 'tag_detail'} and page_number.isdigit() and page_number != '1':
+        path = f'{path}?page={page_number}'
+
+    is_search = name == 'search' or bool((request.GET.get('q') or '').strip())
+    noindex_names = {
+        'search', 'register', 'activate', 'login', 'password_reset',
+        'password_reset_done', 'password_reset_confirm', 'password_reset_complete',
+        'media_list', 'media_detail', 'download_quality', 'download_subtitle',
+    }
+    sitewide_noindex = bool(getattr(settings, 'SEO_NOINDEX', False))
+    noindex = sitewide_noindex or is_search or name in noindex_names
+    site_name = getattr(settings, 'SEO_SITE_NAME', '247movies.ng')
+    description = getattr(settings, 'SEO_DEFAULT_DESCRIPTION', '')
+    return {
+        'site_url': getattr(settings, 'SITE_URL', '').rstrip('/'),
+        'seo_site_name': site_name,
+        'seo_page_title': format_title(f'{site_name} - Watch Latest Movies & TV Shows'),
+        'seo_meta_description': description,
+        'seo_social_title': site_name,
+        'seo_social_description': description,
+        'seo_social_image': default_social_image(),
+        'thumbnail_absolute_url': default_social_image(),
+        'canonical_url': absolute_url(path),
+        'seo_robots': (
+            'noindex, nofollow' if sitewide_noindex
+            else 'noindex, follow' if noindex
+            else 'index, follow'
+        ),
+        'seo_noindex_all': sitewide_noindex,
+        'seo_twitter_handle': getattr(settings, 'SEO_TWITTER_HANDLE', ''),
+        'site_json_ld': json_ld_text(build_site_json_ld()),
     }

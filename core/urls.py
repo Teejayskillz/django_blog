@@ -3,12 +3,13 @@ from django.views.generic.base import RedirectView
 from .views import (
     home, CategoryView, PostDetailView, search, download_quality,
     download_subtitle, TagDetailView, PageView, MediaListView,
-    MediaDetailView, post_or_page_detail, legacy_post_redirect
+    MediaDetailView, post_or_page_detail, legacy_post_redirect, seo_duplicate_check
 )
 
 urlpatterns = [
     path('', home, name='home'),
     path('search/', search, name='search'),
+    path('seo/duplicates/', seo_duplicate_check, name='seo_duplicate_check'),
 
     # ✅ CORRECTED: Use <str:slug> for flexibility
     path('category/<str:slug>/', CategoryView.as_view(), name='category'),
