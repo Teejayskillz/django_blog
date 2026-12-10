@@ -1,7 +1,11 @@
+import importlib
 import json
 import re
+from types import SimpleNamespace
 
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.db.migrations.loader import MigrationLoader
 from django.test import TestCase, override_settings
 
 import core.testing  # noqa: F401  (applies the Python 3.14 test-client patch)
@@ -89,6 +93,44 @@ class SeoImplementationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id_seo_focus_keyphrase')
         self.assertContains(response, 'core/js/seo-editor.js')
+
+    def test_reconciliation_migration_skips_existing_columns_and_tables(self):
+        migration_module = importlib.import_module(
+            'core.migrations.0013_category_noindex_category_seo_description_and_more'
+        )
+        loader = MigrationLoader(connection)
+        from_state = loader.project_state(('core', '0012_category_description'))
+        operations = migration_module.Migration.operations
+        existing_operations = [
+            next(
+                operation for operation in operations
+                if isinstance(operation, migration_module.AddFieldIfMissing)
+                and operation.model_name == model_name
+                and operation.name == field_name
+            )
+            for model_name, field_name in (
+                ('category', 'noindex'),
+                ('page', 'noindex'),
+                ('post', 'is_external'),
+            )
+        ]
+        existing_model_operation = next(
+            operation for operation in operations
+            if isinstance(operation, migration_module.CreateModelIfMissing)
+            and operation.name == 'FeedSource'
+        )
+
+        schema_editor = SimpleNamespace(connection=connection)
+        for operation in existing_operations:
+            to_state = from_state.clone()
+            operation.state_forwards('core', to_state)
+            operation.database_forwards('core', schema_editor, from_state, to_state)
+
+        to_state = from_state.clone()
+        existing_model_operation.state_forwards('core', to_state)
+        existing_model_operation.database_forwards(
+            'core', schema_editor, from_state, to_state
+        )
 
     def test_thin_archives_are_noindex_and_valuable_categories_are_indexable(self):
         response = self.client.get('/category/reviews/')

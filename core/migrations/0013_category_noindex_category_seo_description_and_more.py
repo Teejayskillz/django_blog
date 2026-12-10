@@ -2,7 +2,57 @@
 
 import django.db.models.deletion
 import taggit.managers
-from django.db import migrations, models
+from django.db import migrations, models, router
+from django.db.migrations.exceptions import IrreversibleError
+
+
+class AddFieldIfMissing(migrations.AddField):
+    """Reconcile columns left by the older production migration history."""
+
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        model = to_state.apps.get_model(app_label, self.model_name)
+        if not router.allow_migrate_model(schema_editor.connection.alias, model):
+            return
+
+        with schema_editor.connection.cursor() as cursor:
+            columns = {
+                column.name
+                for column in schema_editor.connection.introspection.get_table_description(
+                    cursor, model._meta.db_table
+                )
+            }
+        if model._meta.get_field(self.name).column in columns:
+            return
+
+        super().database_forwards(app_label, schema_editor, from_state, to_state)
+
+    def database_backwards(self, app_label, schema_editor, from_state, to_state):
+        raise IrreversibleError(
+            "This schema-reconciliation migration is additive and cannot be reversed "
+            "without risking columns that predate it."
+        )
+
+
+class CreateModelIfMissing(migrations.CreateModel):
+    """Avoid recreating tables already present in the production schema."""
+
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        model = to_state.apps.get_model(app_label, self.name)
+        if not router.allow_migrate_model(schema_editor.connection.alias, model):
+            return
+
+        with schema_editor.connection.cursor() as cursor:
+            tables = schema_editor.connection.introspection.table_names(cursor)
+        if model._meta.db_table in tables:
+            return
+
+        super().database_forwards(app_label, schema_editor, from_state, to_state)
+
+    def database_backwards(self, app_label, schema_editor, from_state, to_state):
+        raise IrreversibleError(
+            "This schema-reconciliation migration is additive and cannot be reversed "
+            "without risking tables that predate it."
+        )
 
 
 class Migration(migrations.Migration):
@@ -13,117 +63,122 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='category',
             name='noindex',
             field=models.BooleanField(default=False),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='category',
             name='seo_description',
             field=models.TextField(blank=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='category',
             name='seo_title',
             field=models.CharField(blank=True, max_length=255),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='page',
             name='canonical_url',
             field=models.URLField(blank=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='page',
             name='nofollow',
             field=models.BooleanField(default=False),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='page',
             name='noindex',
             field=models.BooleanField(default=False),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='page',
             name='seo_description',
             field=models.TextField(blank=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='page',
             name='seo_title',
             field=models.CharField(blank=True, max_length=255),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='page',
             name='updated_at',
             field=models.DateTimeField(auto_now=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='canonical_url',
             field=models.URLField(blank=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='featured_image_alt',
             field=models.CharField(blank=True, max_length=255),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='is_external',
             field=models.BooleanField(default=False),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='nofollow',
             field=models.BooleanField(default=False),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='noindex',
             field=models.BooleanField(default=False),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='seo_description',
             field=models.TextField(blank=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='seo_focus_keyphrase',
             field=models.CharField(blank=True, max_length=200),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='social_description',
             field=models.TextField(blank=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='social_image',
             field=models.URLField(blank=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='social_title',
             field=models.CharField(blank=True, max_length=255),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='source_url',
             field=models.URLField(blank=True, null=True),
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='updated_at',
             field=models.DateTimeField(auto_now=True),
         ),
-        migrations.AlterField(
-            model_name='post',
-            name='tags',
-            field=taggit.managers.TaggableManager(blank=True, help_text='A comma-separated list of tags.', through='taggit.TaggedItem', to='taggit.Tag', verbose_name='Tags'),
+        migrations.SeparateDatabaseAndState(
+            database_operations=[],
+            state_operations=[
+                migrations.AlterField(
+                    model_name='post',
+                    name='tags',
+                    field=taggit.managers.TaggableManager(blank=True, help_text='A comma-separated list of tags.', through='taggit.TaggedItem', to='taggit.Tag', verbose_name='Tags'),
+                ),
+            ],
         ),
-        migrations.CreateModel(
+        CreateModelIfMissing(
             name='FeedSource',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
@@ -134,12 +189,12 @@ class Migration(migrations.Migration):
                 ('default_category', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='core.category')),
             ],
         ),
-        migrations.AddField(
+        AddFieldIfMissing(
             model_name='post',
             name='source',
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, to='core.feedsource'),
         ),
-        migrations.CreateModel(
+        CreateModelIfMissing(
             name='PostSlugRedirect',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
